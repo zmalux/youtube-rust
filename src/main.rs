@@ -142,19 +142,13 @@ fn create_window(event_loop: &EventLoop<AppEvent>, config: &Config, icon: Icon) 
         .with_inner_size(PhysicalSize::new(config.width, config.height))
         .with_always_on_top(config.always_on_top)
         .with_maximized(config.maximized);
-    // A página já mostra a logo: o ícone pequeno, da barra de título, fica
-    // transparente, e o grande continua na barra de tarefas.
+    // O Windows usa o ícone pequeno na barra de título e o grande na de tarefas.
     #[cfg(windows)]
     {
         use tao::platform::windows::WindowBuilderExtWindows;
-        builder = builder
-            .with_taskbar_icon(Some(icon))
-            .with_window_icon(Some(Icon::from_rgba(vec![0; 16 * 16 * 4], 16, 16)?));
+        builder = builder.with_taskbar_icon(Some(icon.clone()));
     }
-    #[cfg(not(windows))]
-    {
-        builder = builder.with_window_icon(Some(icon));
-    }
+    builder = builder.with_window_icon(Some(icon));
     // Ignora a posição salva se o monitor dela não estiver mais conectado.
     if let Some((x, y)) = config.position {
         let visible = event_loop.available_monitors().any(|m| {
@@ -209,6 +203,14 @@ fn create_webview(
                 PageLoadEvent::Finished => AppEvent::PageFinished,
             });
         });
+
+    // O YouTube segue o tema do sistema por padrão; aqui o "sistema" é sempre
+    // escuro. Quem escolher o tema claro no menu do YouTube continua com ele.
+    #[cfg(windows)]
+    let builder = {
+        use wry::WebViewBuilderExtWindows;
+        builder.with_theme(wry::Theme::Dark)
+    };
 
     #[cfg(not(target_os = "linux"))]
     return builder.build(window);
