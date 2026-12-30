@@ -15,6 +15,11 @@
     html.tr-mini #movie_player video { left: 0 !important; top: 0 !important;
       width: 100vw !important; height: 100vh !important; object-fit: contain !important; }`;
 
+  // `navigator.userActivation` não serve: os scripts do próprio app a ativam.
+  let touched = false;
+  for (const e of ["pointerdown", "keydown"])
+    window.addEventListener(e, (ev) => { touched ||= ev.isTrusted; }, true);
+
   const video = () =>
     document.querySelector("#movie_player video") || document.querySelector("video");
 
@@ -34,8 +39,15 @@
         const v = video();
         if (v) v.paused ? v.play() : v.pause();
       },
+      // Depois de hibernar, segura o autoplay até a pessoa clicar em algo.
+      holdPaused() {
+        if (!touched) video()?.pause();
+      },
       next() {
         document.querySelector(".ytp-next-button")?.click();
+      },
+      reportTime() {
+        send("time:" + Math.floor(video()?.currentTime || 0));
       },
       exitFullscreen() {
         if (document.fullscreenElement) document.exitFullscreen();
@@ -52,6 +64,11 @@
       ? "playing:on" : "playing:off");
   for (const e of ["play", "pause", "ended", "emptied"])
     document.addEventListener(e, report, true);
+
+  // Um comentário sendo escrito impede que a página seja descarregada.
+  document.addEventListener("input", (e) => {
+    if (e.target.isContentEditable) send("editing");
+  }, true);
 
   // O YouTube marca o tema escuro com <html dark>; a barra da janela acompanha.
   const theme = () =>

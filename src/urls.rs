@@ -46,6 +46,34 @@ pub fn is_video_page(raw: &str) -> bool {
         && Url::parse(raw).is_ok_and(|u| u.path() == "/watch" || u.path().starts_with("/live/"))
 }
 
+/// Páginas que podem ser descarregadas sem perder trabalho. Fica de fora o
+/// Studio, onde pode haver um envio em andamento, e as páginas de login.
+pub fn can_unload(raw: &str) -> bool {
+    Url::parse(raw).is_ok_and(|u| {
+        is_test_origin(&u) || (is_trusted_page(raw) && u.host_str() == Some("www.youtube.com"))
+    })
+}
+
+/// O mesmo vídeo, a partir do ponto em que parou.
+pub fn resume_at(raw: &str, seconds: u64) -> String {
+    let Ok(mut url) = Url::parse(raw) else {
+        return raw.to_owned();
+    };
+    if seconds == 0 || url.path() != "/watch" {
+        return raw.to_owned();
+    }
+    let kept: Vec<(String, String)> = url
+        .query_pairs()
+        .filter(|(k, _)| k != "t")
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    url.query_pairs_mut()
+        .clear()
+        .extend_pairs(kept)
+        .append_pair("t", &format!("{seconds}s"));
+    url.into()
+}
+
 /// Normaliza um link digitado, copiado ou recebido pela linha de comando.
 /// Devolve `None` se não for um link do YouTube.
 pub fn youtube_link(text: &str) -> Option<String> {
@@ -170,6 +198,22 @@ mod tests {
         assert!(is_video_page("https://www.youtube.com/live/abc"));
         assert!(!is_video_page(HOME));
         assert!(!is_video_page("https://example.com/watch?v=1"));
+    }
+
+    #[test]
+    fn unload_and_resume() {
+        assert!(can_unload(HOME));
+        assert!(!can_unload("https://studio.youtube.com/channel/x"));
+        assert!(!can_unload("https://accounts.google.com/"));
+        assert_eq!(
+            resume_at("https://www.youtube.com/watch?v=a&t=5s&list=b", 90),
+            "https://www.youtube.com/watch?v=a&list=b&t=90s"
+        );
+        assert_eq!(
+            resume_at("https://www.youtube.com/watch?v=a", 0),
+            "https://www.youtube.com/watch?v=a"
+        );
+        assert_eq!(resume_at(HOME, 90), HOME);
     }
 
     #[test]

@@ -12,7 +12,7 @@ O YouTube em um app de verdade no PC: janela própria, bandeja e mini-player. A 
 - Guarda o login e lembra tamanho e posição da janela.
 - Mini-player sempre no topo, no canto da tela.
 - Ao fechar, continua na bandeja, com o áudio tocando. O menu tem reproduzir/pausar, próximo vídeo e sair.
-- Quando está escondido ou minimizado e nada toca, pede ao WebView2 para reduzir a memória.
+- Depois de 5 minutos escondido ou minimizado sem tocar nada, descarrega a página e fica com poucos MB. Ao reabrir, volta para o mesmo ponto do vídeo. O tempo muda em `hibernate_seconds`, no `config.json` (0 desliga).
 - Uma janela só: `youtube.exe https://youtu.be/...` abre o vídeo no app que já está aberto.
 - Links para outros sites abrem no seu navegador.
 

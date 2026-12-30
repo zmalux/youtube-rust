@@ -7,11 +7,16 @@ mod tray;
 mod urls;
 
 use config::Config;
-use std::{error::Error, path::PathBuf, sync::Arc};
+use std::{
+    error::Error,
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 use tao::{
     dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
     event::{Event, WindowEvent},
-    event_loop::{ControlFlow, EventLoop, EventLoopBuilder},
+    event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy},
     window::{Fullscreen, Icon, Window, WindowBuilder},
 };
 use tray_icon::{MouseButton, MouseButtonState, TrayIconEvent, menu::MenuEvent};
@@ -35,15 +40,39 @@ enum AppEvent {
 
 struct App {
     window: Window,
-    webview: WebView,
+    /// `None` enquanto o app hiberna: sem página e sem processos do WebView2.
+    webview: Option<WebView>,
+    context: WebContext,
+    proxy: EventLoopProxy<AppEvent>,
     tray: Option<tray::Tray>,
     config: Config,
     config_path: PathBuf,
     /// Tamanho, posição e estado maximizado anteriores ao mini-player.
     before_mini: Option<(PhysicalSize<u32>, Option<PhysicalPosition<i32>>, bool)>,
     playing: bool,
+    /// A janela mudou de tamanho ou lugar neste ciclo de eventos.
+    moved: bool,
     low_memory: bool,
+    /// Há um comentário começado na página atual.
+    editing: bool,
+    /// Segundos do vídeo pausado, para retomar depois de hibernar.
+    video_time: u64,
+    hibernate_at: Option<Instant>,
+    /// Página a reabrir ao sair da hibernação.
+    resume_url: String,
+    /// O vídeo estava pausado ao hibernar e deve voltar pausado.
+    keep_paused: bool,
+    /// Até quando segurar o autoplay do YouTube depois de acordar.
+    hold_until: Option<Instant>,
 }
+
+/// Opções do motor. As três primeiras e a de autoplay são o padrão do wry. As
+/// outras economizam memória: nada de processo reserva nem de páginas guardadas
+/// ou carregadas por antecipação, e o JavaScript prioriza tamanho.
+#[cfg(windows)]
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,\
+SpareRendererForSitePerProcess,BackForwardCache,Prerender2 \
+--js-flags=--optimize-for-size --autoplay-policy=no-user-gesture-required";
 
 fn main() {
     if let Err(e) = run() {
@@ -90,7 +119,7 @@ fn run() -> Res<()> {
     titlebar::apply(&window, true);
     let mut context = WebContext::new(Some(data.join("perfil")));
     let start = link.unwrap_or_else(home);
-    let webview = create_webview(&event_loop, &window, &mut context, &start)
+    let webview = create_webview(&event_loop.create_proxy(), &window, &mut context, &start)
         .map_err(|e| format!("Não foi possível iniciar o WebView2: {e}"))?;
 
     let proxy = event_loop.create_proxy();
@@ -115,22 +144,36 @@ fn run() -> Res<()> {
 
     let mut app = App {
         window,
-        webview,
+        webview: Some(webview),
+        context,
+        proxy: event_loop.create_proxy(),
         tray,
         config,
         config_path,
         before_mini: None,
         playing: false,
+        moved: false,
         low_memory: false,
+        editing: false,
+        video_time: 0,
+        hibernate_at: None,
+        resume_url: start,
+        keep_paused: false,
+        hold_until: None,
     };
 
     event_loop.run(move |event, _, flow| {
-        let _ = &context; // precisa viver tanto quanto a WebView
-        *flow = ControlFlow::Wait;
         if app.handle(event) {
             app.save_config();
             *flow = ControlFlow::Exit;
+            return;
         }
+        if app.hibernate_at.is_some_and(|t| Instant::now() >= t) {
+            app.hibernate();
+        }
+        *flow = app
+            .hibernate_at
+            .map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
     })
 }
 
@@ -164,17 +207,12 @@ fn create_window(event_loop: &EventLoop<AppEvent>, config: &Config, icon: Icon) 
 }
 
 fn create_webview(
-    event_loop: &EventLoop<AppEvent>,
+    proxy: &EventLoopProxy<AppEvent>,
     window: &Window,
     context: &mut WebContext,
     url: &str,
 ) -> wry::Result<WebView> {
-    let (ipc, title, page, popup) = (
-        event_loop.create_proxy(),
-        event_loop.create_proxy(),
-        event_loop.create_proxy(),
-        event_loop.create_proxy(),
-    );
+    let (ipc, title, page, popup) = (proxy.clone(), proxy.clone(), proxy.clone(), proxy.clone());
     let builder = WebViewBuilder::new_with_web_context(context)
         .with_url(url)
         .with_background_color((15, 15, 15, 255))
@@ -209,7 +247,9 @@ fn create_webview(
     #[cfg(windows)]
     let builder = {
         use wry::WebViewBuilderExtWindows;
-        builder.with_theme(wry::Theme::Dark)
+        builder
+            .with_theme(wry::Theme::Dark)
+            .with_additional_browser_args(BROWSER_ARGS)
     };
 
     #[cfg(not(target_os = "linux"))]
@@ -248,16 +288,22 @@ impl App {
                     self.hide();
                 }
                 WindowEvent::Resized(_) => {
-                    self.remember_geometry();
+                    self.moved = true;
                     self.update_memory();
                 }
-                WindowEvent::Moved(_) => self.remember_geometry(),
+                WindowEvent::Moved(_) => self.moved = true,
                 WindowEvent::Focused(true) => {
-                    let _ = self.webview.focus();
+                    if let Some(webview) = &self.webview {
+                        let _ = webview.focus();
+                    }
                 }
                 _ => {}
             },
             Event::UserEvent(event) => return self.handle_app(event),
+            // Durante o evento de tamanho, a janela ainda não se diz maximizada.
+            Event::MainEventsCleared if std::mem::take(&mut self.moved) => {
+                self.remember_geometry();
+            }
             _ => {}
         }
         false
@@ -270,8 +316,12 @@ impl App {
                 "fullscreen:off" => self.set_fullscreen(false),
                 "playing:on" | "playing:off" => {
                     self.playing = message == "playing:on";
+                    if self.playing && self.hold_until.is_some_and(|t| Instant::now() < t) {
+                        self.call("holdPaused()");
+                    }
                     self.update_memory();
                 }
+                "editing" => self.editing = true,
                 "theme:dark" => titlebar::apply(&self.window, true),
                 "theme:light" => titlebar::apply(&self.window, false),
                 "key:fullscreen" => {
@@ -283,10 +333,16 @@ impl App {
                 }
                 "key:mini" => self.toggle_mini(),
                 "key:open-link" => self.open_copied_link(),
-                _ => {}
+                other => {
+                    if let Some(t) = other.strip_prefix("time:") {
+                        self.video_time = t.parse().unwrap_or(0);
+                    }
+                }
             },
             AppEvent::PageStarted => {
                 self.playing = false;
+                self.editing = false;
+                self.video_time = 0;
                 self.set_fullscreen(false);
             }
             AppEvent::PageFinished => {
@@ -324,7 +380,15 @@ impl App {
             },
             AppEvent::Menu(id) => match id.as_str() {
                 tray::OPEN => self.show(),
-                tray::PLAY => self.call("playPause()"),
+                // Hibernando, não há o que tocar: mostra a janela e recarrega o vídeo.
+                tray::PLAY | tray::NEXT if self.webview.is_none() => {
+                    self.keep_paused = false;
+                    self.show();
+                }
+                tray::PLAY => {
+                    self.hold_until = None;
+                    self.call("playPause()");
+                }
                 tray::NEXT => self.call("next()"),
                 tray::MINI => {
                     self.show();
@@ -353,25 +417,73 @@ impl App {
     }
 
     fn call(&self, js: &str) {
-        let _ = self
-            .webview
-            .evaluate_script(&format!("window.__ytapp?.{js}"));
+        if let Some(webview) = &self.webview {
+            let _ = webview.evaluate_script(&format!("window.__ytapp?.{js}"));
+        }
     }
 
-    fn load(&self, url: &str) {
-        if let Err(e) = self.webview.load_url(url) {
-            eprintln!("falha ao abrir {url}: {e}");
+    fn load(&mut self, url: &str) {
+        self.keep_paused = false;
+        self.hold_until = None;
+        match &self.webview {
+            Some(webview) => {
+                if let Err(e) = webview.load_url(url) {
+                    eprintln!("falha ao abrir {url}: {e}");
+                }
+            }
+            None => {
+                self.resume_url = url.to_owned();
+                self.wake();
+            }
+        }
+    }
+
+    /// Fecha a página e, com ela, todos os processos do WebView2.
+    fn hibernate(&mut self) {
+        self.hibernate_at = None;
+        let Some(url) = self.webview.as_ref().and_then(|w| w.url().ok()) else {
+            return;
+        };
+        if self.playing || self.editing || self.before_mini.is_some() || !urls::can_unload(&url) {
+            return;
+        }
+        self.resume_url = urls::resume_at(&url, self.video_time);
+        self.webview = None;
+        self.keep_paused = urls::is_video_page(&self.resume_url);
+    }
+
+    fn wake(&mut self) {
+        if self.webview.is_some() {
+            return;
+        }
+        match create_webview(
+            &self.proxy,
+            &self.window,
+            &mut self.context,
+            &self.resume_url,
+        ) {
+            Ok(webview) => {
+                self.webview = Some(webview);
+                // O player do YouTube tenta tocar mais de uma vez ao carregar.
+                self.hold_until = std::mem::take(&mut self.keep_paused)
+                    .then(|| Instant::now() + Duration::from_secs(20));
+            }
+            Err(e) => fatal(&format!("Não foi possível reabrir a página: {e}")),
         }
     }
 
     fn on_video_page(&self) -> bool {
-        self.webview.url().is_ok_and(|u| urls::is_video_page(&u))
+        self.webview
+            .as_ref()
+            .and_then(|w| w.url().ok())
+            .is_some_and(|u| urls::is_video_page(&u))
     }
 
     fn show(&mut self) {
         self.window.set_visible(true);
         self.window.set_minimized(false);
-        let _ = self.webview.set_visible(true);
+        self.wake();
+        self.set_page_visible(true);
         self.window.set_focus();
         self.update_memory();
     }
@@ -381,9 +493,15 @@ impl App {
         self.call("exitFullscreen()");
         self.set_fullscreen(false);
         self.save_config();
-        let _ = self.webview.set_visible(false);
+        self.set_page_visible(false);
         self.window.set_visible(false);
         self.update_memory();
+    }
+
+    fn set_page_visible(&self, visible: bool) {
+        if let Some(webview) = &self.webview {
+            let _ = webview.set_visible(visible);
+        }
     }
 
     fn set_fullscreen(&self, on: bool) {
@@ -445,14 +563,25 @@ impl App {
     fn update_memory(&mut self) {
         let hidden = !self.window.is_visible() || self.window.is_minimized();
         let low = hidden && !self.playing;
+        if !hidden {
+            self.wake();
+        }
         if low == self.low_memory {
             return;
         }
         self.low_memory = low;
+        self.hibernate_at = None;
+        if low {
+            self.call("reportTime()");
+            if self.config.hibernate_seconds > 0 {
+                self.hibernate_at =
+                    Some(Instant::now() + Duration::from_secs(self.config.hibernate_seconds));
+            }
+        }
         #[cfg(windows)]
-        {
+        if let Some(webview) = &self.webview {
             use wry::{MemoryUsageLevel, WebViewExtWindows};
-            let _ = self.webview.set_memory_usage_level(if low {
+            let _ = webview.set_memory_usage_level(if low {
                 MemoryUsageLevel::Low
             } else {
                 MemoryUsageLevel::Normal

@@ -12,6 +12,8 @@ pub struct Config {
     pub maximized: bool,
     pub close_to_tray: bool,
     pub always_on_top: bool,
+    /// Tempo escondido e sem tocar até descarregar a página; 0 desliga.
+    pub hibernate_seconds: u64,
 }
 
 impl Default for Config {
@@ -23,6 +25,7 @@ impl Default for Config {
             maximized: false,
             close_to_tray: true,
             always_on_top: false,
+            hibernate_seconds: 300,
         }
     }
 }
