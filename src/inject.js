@@ -82,7 +82,7 @@
     return {
       id: data.video_id, title: String(data.title || ""), channel: String(data.author || ""),
       position: v.currentTime, duration: Number.isFinite(v.duration) ? v.duration : 0,
-      rate: v.playbackRate, live: Boolean(data.isLive), music: format.category === "Music",
+      rate: v.playbackRate, live: Boolean(data.isLive),
     };
   };
   let last = null, lastAt = 0, timer;

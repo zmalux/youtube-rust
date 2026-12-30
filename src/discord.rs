@@ -33,7 +33,6 @@ pub struct Watching {
     duration: f64,
     rate: f64,
     live: bool,
-    music: bool,
 }
 
 /// Um vídeo já conferido, com os horários no formato do Discord.
@@ -44,7 +43,6 @@ struct Presence {
     channel: String,
     start: i64,
     end: Option<i64>,
-    music: bool,
 }
 
 impl Watching {
@@ -69,7 +67,6 @@ impl Watching {
             channel: fit(&self.channel),
             start,
             end: timed.then(|| start + ms(self.duration)),
-            music: self.music,
         }
     }
 }
@@ -185,22 +182,15 @@ fn activity(p: &Presence) -> Activity<'_> {
     let url = format!("https://www.youtube.com/watch?v={}", p.id);
     Activity::new()
         .name("YouTube")
-        .activity_type(if p.music {
-            ActivityType::Listening
-        } else {
-            ActivityType::Watching
-        })
+        .activity_type(ActivityType::Watching)
         // Na lista de amigos aparece o título, não só "YouTube".
         .status_display_type(StatusDisplayType::Details)
         .details(p.title.as_str())
         .details_url(url)
         .state(p.channel.as_str())
         .timestamps(times)
-        .assets(
-            Assets::new()
-                .large_image(format!("https://i.ytimg.com/vi/{}/mqdefault.jpg", p.id))
-                .large_text(p.title.as_str()),
-        )
+        // Sem texto na imagem: o Discord o repetiria como terceira linha.
+        .assets(Assets::new().large_image(format!("https://i.ytimg.com/vi/{}/mqdefault.jpg", p.id)))
 }
 
 #[cfg(test)]
@@ -208,7 +198,7 @@ mod tests {
     use super::*;
 
     const OK: &str = r#"{"id":"aqz-KE-bpKQ","title":"Big Buck Bunny","channel":"Blender",
-        "position":60,"duration":600,"rate":2,"live":false,"music":false}"#;
+        "position":60,"duration":600,"rate":2,"live":false}"#;
 
     #[test]
     fn times_follow_position_and_rate() {
