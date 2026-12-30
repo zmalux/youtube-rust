@@ -74,6 +74,18 @@ pub fn resume_at(raw: &str, seconds: u64) -> String {
     url.into()
 }
 
+/// Tipos de arquivo que o YouTube oferece para baixar. O resto, em especial
+/// programas e scripts, é recusado.
+pub fn is_safe_download(path: &std::path::Path) -> bool {
+    const ALLOWED: &[&str] = &[
+        "csv", "gif", "jpeg", "jpg", "m4a", "mov", "mp3", "mp4", "pdf", "png", "sbv", "srt", "tsv",
+        "txt", "vtt", "wav", "webm", "webp", "zip",
+    ];
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| ALLOWED.contains(&e.to_ascii_lowercase().as_str()))
+}
+
 /// Normaliza um link digitado, copiado ou recebido pela linha de comando.
 /// Devolve `None` se não for um link do YouTube.
 pub fn youtube_link(text: &str) -> Option<String> {
@@ -214,6 +226,34 @@ mod tests {
             "https://www.youtube.com/watch?v=a"
         );
         assert_eq!(resume_at(HOME, 90), HOME);
+    }
+
+    #[test]
+    fn programs_are_not_downloaded() {
+        let safe = |p: &str| is_safe_download(std::path::Path::new(p));
+        assert!(safe("video.MP4") && safe("legenda.srt"));
+        for p in [
+            "a.exe",
+            "a.mp4.exe",
+            "a.ps1",
+            "a.lnk",
+            "a.bat",
+            "a.scr",
+            "a",
+            "a.exe.",
+            "a.txt:b.exe",
+        ] {
+            assert!(!safe(p), "{p}");
+        }
+    }
+
+    #[test]
+    fn links_cannot_carry_commands() {
+        // Aspas e quebras de linha saem codificadas; não há como sair do endereço.
+        let link = youtube_link("https://youtu.be/a\"&calc.exe").unwrap();
+        assert!(!link.contains('"'));
+        assert_eq!(youtube_link("--quit"), None);
+        assert_eq!(youtube_link("https://youtu.be/a\nquit"), None);
     }
 
     #[test]

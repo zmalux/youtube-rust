@@ -2,6 +2,7 @@
 
 mod config;
 mod instance;
+mod security;
 mod titlebar;
 mod tray;
 mod urls;
@@ -21,7 +22,10 @@ use tao::{
 };
 use tray_icon::{MouseButton, MouseButtonState, TrayIconEvent, menu::MenuEvent};
 use urls::Route;
-use wry::{NewWindowResponse, PageLoadEvent, WebContext, WebView, WebViewBuilder};
+use wry::{
+    NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse, WebContext, WebView,
+    WebViewBuilder,
+};
 
 type Res<T> = Result<T, Box<dyn Error>>;
 
@@ -66,15 +70,16 @@ struct App {
     hold_until: Option<Instant>,
 }
 
-/// Opções do motor. As três primeiras e a de autoplay são o padrão do wry. As
-/// outras economizam memória: nada de processo reserva nem de páginas guardadas
+/// Opções do motor. As duas primeiras e a de autoplay são o padrão do wry, que
+/// também desliga o SmartScreen; aqui ele fica ligado. As outras economizam memória: nada de processo reserva nem de páginas guardadas
 /// ou carregadas por antecipação, e o JavaScript prioriza tamanho.
 #[cfg(windows)]
-const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,\
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,\
 SpareRendererForSitePerProcess,BackForwardCache,Prerender2 \
 --js-flags=--optimize-for-size --autoplay-policy=no-user-gesture-required";
 
 fn main() {
+    security::harden();
     if let Err(e) = run() {
         fatal(&e.to_string());
         std::process::exit(1);
@@ -232,6 +237,15 @@ fn create_webview(
             }
             NewWindowResponse::Deny
         })
+        .with_permission_handler(|kind| match kind {
+            // O WebView2 pergunta antes de liberar.
+            PermissionKind::Microphone | PermissionKind::Camera | PermissionKind::ClipboardRead => {
+                PermissionResponse::Default
+            }
+            PermissionKind::Autoplay => PermissionResponse::Allow,
+            _ => PermissionResponse::Deny,
+        })
+        .with_download_started_handler(|_, path| urls::is_safe_download(path))
         .with_document_title_changed_handler(move |t| {
             let _ = title.send_event(AppEvent::Title(t));
         })
@@ -267,8 +281,8 @@ fn follow(url: &str) -> bool {
     match urls::route(url) {
         Route::Internal => true,
         Route::External => {
-            if let Err(e) = open::that_detached(url) {
-                eprintln!("não foi possível abrir {url}: {e}");
+            if !url::Url::parse(url).is_ok_and(|u| security::open_in_browser(&u)) {
+                eprintln!("não foi possível abrir {url}");
             }
             false
         }

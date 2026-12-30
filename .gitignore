@@ -1,2 +1,8 @@
 /target
 /dist
+# Nunca enviar sessão, chaves ou configurações locais
+/perfil
+.env*
+*.pem
+*.key
+*.pfx

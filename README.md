@@ -33,11 +33,23 @@ O YouTube em um app de verdade no PC: janela própria, bandeja e mini-player. A 
 | `src/urls.rs` | O que abre no app e o que vai para o navegador |
 | `src/titlebar.rs` | Barra de título na cor do YouTube, sem texto |
 | `src/tray.rs` | Ícone e menu da bandeja |
+| `src/security.rs` | Proteções do processo e abertura de links |
 | `src/instance.rs` | Instância única, por named pipe |
 | `src/config.rs` | Preferências em `%LOCALAPPDATA%\YouTube\config.json` |
 | `src/inject.js` | Avisa o app sobre reprodução, tela cheia e atalhos |
 
 A página e o vídeo são renderizados pelo WebView2 (Chromium), não por Rust. A maior parte da memória usada é dele. Só páginas do YouTube podem mandar comandos ao app, e a lista de comandos é fixa.
+
+## Segurança
+
+- **Nenhum comando.** O app não chama `cmd` nem PowerShell. Links para outros sites vão direto para o navegador padrão, e só `http` e `https`.
+- **Nada exposto na rede.** O app não abre portas. A conversa entre duas execuções usa um named pipe local, que aceita só "mostrar", "sair" ou um link do YouTube.
+- **Página isolada.** O site roda na sandbox do WebView2 e só pode enviar ao app uma lista fixa de avisos, como "tocando" e "tela cheia".
+- **Processo protegido.** Bloqueia DLLs vindas da rede, pontos de extensão do Windows e código criado em memória. Ignora variáveis de ambiente que abririam a depuração do WebView2.
+- **Downloads.** Programas e scripts são recusados. O SmartScreen fica ligado.
+- **Login.** Fica no perfil do WebView2, em `%LOCALAPPDATA%\YouTube\perfil`. Nunca envie essa pasta para ninguém.
+
+O que isso não cobre: um vírus que já roda na sua conta do Windows pode ler os mesmos arquivos que você. O código é aberto, então não há segredo no executável a proteger de engenharia reversa. Para relatar uma falha, veja [SECURITY.md](SECURITY.md).
 
 ## Compilar
 
