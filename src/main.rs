@@ -134,7 +134,7 @@ fn run() -> Res<()> {
 
 fn create_window(event_loop: &EventLoop<AppEvent>, config: &Config, icon: Icon) -> Res<Window> {
     let mut builder = WindowBuilder::new()
-        .with_title("TubeRust")
+        .with_title("YouTube")
         .with_window_icon(Some(icon))
         .with_background_color((15, 15, 15, 255))
         .with_min_inner_size(LogicalSize::new(320.0, 180.0))
@@ -281,9 +281,10 @@ impl App {
                 }
             }
             AppEvent::Title(title) => {
-                let title = match title.strip_suffix(" - YouTube") {
-                    Some(video) => format!("{video} - TubeRust"),
-                    None => "TubeRust".to_owned(),
+                let title = if title.is_empty() {
+                    "YouTube".to_owned()
+                } else {
+                    title
                 };
                 self.window.set_title(&title);
                 if let Some(tray) = &self.tray {
@@ -336,7 +337,7 @@ impl App {
     fn call(&self, js: &str) {
         let _ = self
             .webview
-            .evaluate_script(&format!("window.__tuberust?.{js}"));
+            .evaluate_script(&format!("window.__ytapp?.{js}"));
     }
 
     fn load(&self, url: &str) {
@@ -469,7 +470,7 @@ impl App {
 
 fn home() -> String {
     #[cfg(debug_assertions)]
-    if let Ok(origin) = std::env::var("TUBERUST_TEST_ORIGIN") {
+    if let Ok(origin) = std::env::var("YOUTUBE_TEST_ORIGIN") {
         return origin + "/";
     }
     urls::HOME.to_owned()
@@ -484,7 +485,7 @@ fn data_dir() -> Res<PathBuf> {
         .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share")));
     Ok(base
         .ok_or("pasta de dados do usuário não encontrada")?
-        .join("TubeRust"))
+        .join("YouTube"))
 }
 
 #[cfg(windows)]
@@ -494,7 +495,7 @@ fn fatal(message: &str) {
     let text = wide(&format!(
         "{message}\n\nSe o WebView2 não estiver instalado, baixe em:\nhttps://developer.microsoft.com/microsoft-edge/webview2/"
     ));
-    let title = wide("TubeRust");
+    let title = wide("YouTube");
     // SAFETY: as duas strings terminam em zero e vivem até o fim da chamada.
     unsafe {
         MessageBoxW(
@@ -508,5 +509,5 @@ fn fatal(message: &str) {
 
 #[cfg(not(windows))]
 fn fatal(message: &str) {
-    eprintln!("TubeRust: {message}");
+    eprintln!("YouTube: {message}");
 }

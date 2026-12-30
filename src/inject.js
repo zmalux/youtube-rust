@@ -1,7 +1,7 @@
 // Roda em cada página, antes dos scripts do site. Só avisa o app sobre
 // tela cheia, reprodução e atalhos, e aplica o visual do mini-player.
 (() => {
-  if (window.top !== window || window.__tuberust) return;
+  if (window.top !== window || window.__ytapp) return;
   const send = (m) => window.ipc.postMessage(m);
 
   const css = `
@@ -18,7 +18,7 @@
   const video = () =>
     document.querySelector("#movie_player video") || document.querySelector("video");
 
-  Object.defineProperty(window, "__tuberust", {
+  Object.defineProperty(window, "__ytapp", {
     value: Object.freeze({
       mini(on) {
         if (on && !document.getElementById("tr-style")) {

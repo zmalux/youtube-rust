@@ -97,7 +97,7 @@ fn is_login_host(host: &str) -> bool {
 /// Em builds de depuração, permite apontar o app para um servidor local de teste.
 #[cfg(debug_assertions)]
 fn is_test_origin(url: &Url) -> bool {
-    std::env::var("TUBERUST_TEST_ORIGIN")
+    std::env::var("YOUTUBE_TEST_ORIGIN")
         .is_ok_and(|origin| url.origin().ascii_serialization() == origin)
 }
 

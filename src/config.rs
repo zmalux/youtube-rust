@@ -54,7 +54,7 @@ mod tests {
 
     #[test]
     fn round_trip_and_recovery() {
-        let dir = std::env::temp_dir().join(format!("tuberust-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("youtube-test-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("config.json");
         assert_eq!(Config::load(&path), Config::default());

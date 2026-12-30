@@ -16,7 +16,7 @@ fn name() -> io::Result<Name<'static>> {
     let user = std::env::var("USERNAME")
         .or_else(|_| std::env::var("USER"))
         .unwrap_or_default();
-    format!("tuberust-{user}.sock").to_ns_name::<GenericNamespaced>()
+    format!("youtube-desktop-{user}.sock").to_ns_name::<GenericNamespaced>()
 }
 
 pub fn send(message: &str) -> io::Result<()> {

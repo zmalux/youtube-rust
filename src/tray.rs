@@ -37,7 +37,7 @@ pub fn build(
     );
     let menu = Menu::new();
     menu.append_items(&[
-        &item(OPEN, "Abrir TubeRust"),
+        &item(OPEN, "Abrir YouTube"),
         &PredefinedMenuItem::separator(),
         &item(PLAY, "Reproduzir/Pausar"),
         &item(NEXT, "Próximo vídeo"),
@@ -50,7 +50,7 @@ pub fn build(
         &item(QUIT, "Sair"),
     ])?;
     let icon = TrayIconBuilder::new()
-        .with_tooltip("TubeRust")
+        .with_tooltip("YouTube")
         .with_icon(Icon::from_rgba(rgba, size.0, size.1)?)
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)

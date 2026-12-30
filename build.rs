@@ -3,8 +3,8 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/icon.ico")
-            .set("ProductName", "TubeRust")
-            .set("FileDescription", "TubeRust");
+            .set("ProductName", "YouTube")
+            .set("FileDescription", "YouTube");
         res.compile()
             .expect("falha ao embutir o ícone no executável");
     }
