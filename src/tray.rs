@@ -12,12 +12,14 @@ pub const MINI: &str = "mini";
 pub const LINK: &str = "link";
 pub const ON_TOP: &str = "on-top";
 pub const CLOSE_TO_TRAY: &str = "close-to-tray";
+pub const DISCORD: &str = "discord";
 pub const QUIT: &str = "quit";
 
 pub struct Tray {
     pub icon: TrayIcon,
     pub on_top: CheckMenuItem,
     pub close_to_tray: CheckMenuItem,
+    pub discord: CheckMenuItem,
 }
 
 pub fn build(
@@ -25,6 +27,7 @@ pub fn build(
     size: (u32, u32),
     on_top: bool,
     close_to_tray: bool,
+    discord: bool,
 ) -> Result<Tray, Box<dyn std::error::Error>> {
     let item = |id: &str, text: &str| MenuItem::with_id(id, text, true, None);
     let on_top = CheckMenuItem::with_id(ON_TOP, "Sempre no topo", true, on_top, None);
@@ -35,6 +38,7 @@ pub fn build(
         close_to_tray,
         None,
     );
+    let discord = CheckMenuItem::with_id(DISCORD, "Mostrar no Discord", true, discord, None);
     let menu = Menu::new();
     menu.append_items(&[
         &item(OPEN, "Abrir YouTube"),
@@ -46,6 +50,7 @@ pub fn build(
         &PredefinedMenuItem::separator(),
         &on_top,
         &close_to_tray,
+        &discord,
         &PredefinedMenuItem::separator(),
         &item(QUIT, "Sair"),
     ])?;
@@ -59,5 +64,6 @@ pub fn build(
         icon,
         on_top,
         close_to_tray,
+        discord,
     })
 }

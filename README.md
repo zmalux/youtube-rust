@@ -15,6 +15,7 @@ O YouTube em um app de verdade no PC: janela própria, bandeja e mini-player. A 
 - Depois de 5 minutos escondido ou minimizado sem tocar nada, descarrega a página e fica com poucos MB. Ao reabrir, volta para o mesmo ponto do vídeo. O tempo muda em `hibernate_seconds`, no `config.json` (0 desliga).
 - Uma janela só: `youtube.exe https://youtu.be/...` abre o vídeo no app que já está aberto.
 - Links para outros sites abrem no seu navegador.
+- Se você ligar, mostra no Discord o vídeo que está tocando.
 
 ![Mini-player](docs/mini-player.png)
 
@@ -25,6 +26,17 @@ O YouTube em um app de verdade no PC: janela própria, bandeja e mini-player. A 
 | F11 | Tela cheia |
 | Alt+← / Alt+→ | Voltar / avançar |
 
+## Discord
+
+Vem desligado. Para ligar:
+
+1. Crie um app em [discord.com/developers/applications](https://discord.com/developers/applications). O nome dele aparece no seu perfil.
+2. Copie o **Application ID** e clique em **Mostrar no Discord**, no menu do ícone da bandeja.
+
+Aparecem a miniatura, o título, o canal e a barra de tempo, só enquanto o vídeo toca. Anúncios e vídeos privados ou não listados não aparecem.
+
+O ID fica só em `%LOCALAPPDATA%\YouTube\config.json`, no seu PC. Este repositório e o instalador não trazem nenhum. O Discord recebe o ID para exibir o status, então ele não é secreto para quem vê o seu perfil.
+
 ## Como funciona
 
 | Arquivo | Papel |
@@ -34,6 +46,7 @@ O YouTube em um app de verdade no PC: janela própria, bandeja e mini-player. A 
 | `src/titlebar.rs` | Barra de título na cor do YouTube, sem texto |
 | `src/tray.rs` | Ícone e menu da bandeja |
 | `src/security.rs` | Proteções do processo e abertura de links |
+| `src/discord.rs` | Vídeo atual no perfil do Discord |
 | `src/instance.rs` | Instância única, por named pipe |
 | `src/config.rs` | Preferências em `%LOCALAPPDATA%\YouTube\config.json` |
 | `src/inject.js` | Avisa o app sobre reprodução, tela cheia e atalhos |

@@ -65,6 +65,41 @@
   for (const e of ["play", "pause", "ended", "emptied"])
     document.addEventListener(e, report, true);
 
+  // Vídeo tocando, para o Discord. Anúncios, vídeos privados e não listados
+  // nunca são informados.
+  const nowWatching = () => {
+    const player = ["#movie_player", "#shorts-player"]
+      .map((s) => document.querySelector(s))
+      .find((p) => { const v = p?.querySelector("video"); return v && !v.paused && !v.ended; });
+    if (!player || player.classList.contains("ad-showing")) return null;
+    const data = player.getVideoData?.();
+    const info = player.getPlayerResponse?.();
+    const details = info?.videoDetails;
+    const format = info?.microformat?.playerMicroformatRenderer;
+    if (!data?.video_id || details?.videoId !== data.video_id) return null;
+    if (details.isPrivate || !format || format.isUnlisted) return null;
+    const v = player.querySelector("video");
+    return {
+      id: data.video_id, title: String(data.title || ""), channel: String(data.author || ""),
+      position: v.currentTime, duration: Number.isFinite(v.duration) ? v.duration : 0,
+      rate: v.playbackRate, live: Boolean(data.isLive), music: format.category === "Music",
+    };
+  };
+  let last = null, lastAt = 0, timer;
+  const reportWatching = () => {
+    const now = nowWatching(), at = performance.now();
+    const same = now === last || (now && last && now.id === last.id && now.title === last.title
+      && now.rate === last.rate && now.duration === last.duration
+      && Math.abs(last.position + (at - lastAt) / 1000 * last.rate - now.position) < 2);
+    if (same) return;
+    last = now; lastAt = at;
+    send("watching:" + JSON.stringify(now));
+  };
+  const later = () => { clearTimeout(timer); timer = setTimeout(reportWatching, 700); };
+  for (const e of ["playing", "pause", "ended", "emptied", "seeked", "ratechange",
+    "durationchange", "yt-navigate-finish", "yt-page-data-updated"])
+    document.addEventListener(e, later, true);
+
   // Um comentário sendo escrito impede que a página seja descarregada.
   document.addEventListener("input", (e) => {
     if (e.target.isContentEditable) send("editing");

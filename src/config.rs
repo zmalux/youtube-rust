@@ -12,6 +12,10 @@ pub struct Config {
     pub maximized: bool,
     pub close_to_tray: bool,
     pub always_on_top: bool,
+    /// Mostra no Discord o vídeo que está tocando.
+    pub discord: bool,
+    /// Application ID do Discord de quem usa este PC. Nunca vai para o log.
+    pub discord_app_id: String,
     /// Tempo escondido e sem tocar até descarregar a página; 0 desliga.
     pub hibernate_seconds: u64,
 }
@@ -25,6 +29,8 @@ impl Default for Config {
             maximized: false,
             close_to_tray: true,
             always_on_top: false,
+            discord: false,
+            discord_app_id: String::new(),
             hibernate_seconds: 300,
         }
     }

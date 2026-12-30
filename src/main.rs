@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod config;
+mod discord;
 mod instance;
 mod security;
 mod titlebar;
@@ -8,6 +9,7 @@ mod tray;
 mod urls;
 
 use config::Config;
+use discord::{Discord, Watching};
 use std::{
     error::Error,
     path::PathBuf,
@@ -49,6 +51,9 @@ struct App {
     context: WebContext,
     proxy: EventLoopProxy<AppEvent>,
     tray: Option<tray::Tray>,
+    discord: Option<Discord>,
+    /// Vídeo tocando agora, como a página informou.
+    watching: Option<Watching>,
     config: Config,
     config_path: PathBuf,
     /// Tamanho, posição e estado maximizado anteriores ao mini-player.
@@ -142,10 +147,17 @@ fn run() -> Res<()> {
             let _ = proxy.send_event(AppEvent::TrayClick);
         }
     }));
+    let discord = Discord::start(&config.discord_app_id);
     // Sem bandeja o app continua funcionando; só não pode se esconder nela.
-    let tray = tray::build(rgba, size, config.always_on_top, config.close_to_tray)
-        .inspect_err(|e| eprintln!("bandeja indisponível: {e}"))
-        .ok();
+    let tray = tray::build(
+        rgba,
+        size,
+        config.always_on_top,
+        config.close_to_tray,
+        config.discord && discord.is_some(),
+    )
+    .inspect_err(|e| eprintln!("bandeja indisponível: {e}"))
+    .ok();
 
     let mut app = App {
         window,
@@ -153,6 +165,8 @@ fn run() -> Res<()> {
         context,
         proxy: event_loop.create_proxy(),
         tray,
+        discord,
+        watching: None,
         config,
         config_path,
         before_mini: None,
@@ -350,6 +364,8 @@ impl App {
                 other => {
                     if let Some(t) = other.strip_prefix("time:") {
                         self.video_time = t.parse().unwrap_or(0);
+                    } else if let Some(json) = other.strip_prefix("watching:") {
+                        self.set_watching(Watching::parse(json));
                     }
                 }
             },
@@ -357,6 +373,7 @@ impl App {
                 self.playing = false;
                 self.editing = false;
                 self.video_time = 0;
+                self.set_watching(None);
                 self.set_fullscreen(false);
             }
             AppEvent::PageFinished => {
@@ -423,6 +440,7 @@ impl App {
                         .is_some_and(|t| t.close_to_tray.is_checked());
                     self.save_config();
                 }
+                tray::DISCORD => self.toggle_discord(),
                 tray::QUIT => return true,
                 _ => {}
             },
@@ -433,6 +451,47 @@ impl App {
     fn call(&self, js: &str) {
         if let Some(webview) = &self.webview {
             let _ = webview.evaluate_script(&format!("window.__ytapp?.{js}"));
+        }
+    }
+
+    fn set_watching(&mut self, watching: Option<Watching>) {
+        if self.watching != watching {
+            self.watching = watching;
+            self.update_discord();
+        }
+    }
+
+    fn toggle_discord(&mut self) {
+        let mut on = self.tray.as_ref().is_some_and(|t| t.discord.is_checked());
+        if on && self.discord.is_none() {
+            // Primeira vez: usa o identificador que a pessoa acabou de copiar.
+            let copied = clipboard_text().unwrap_or_default();
+            if let Some(id) = discord::app_id(&copied) {
+                self.config.discord_app_id = id.to_owned();
+                self.discord = Discord::start(id);
+            } else {
+                on = false;
+                message(
+                    "Para mostrar o vídeo no Discord:\n\n\
+                     1. Crie um app em discord.com/developers/applications. O nome dele aparece no seu perfil.\n\
+                     2. Copie o \"Application ID\".\n\
+                     3. Clique de novo em \"Mostrar no Discord\".\n\n\
+                     O ID fica salvo só neste PC.",
+                    false,
+                );
+                if let Some(tray) = &self.tray {
+                    tray.discord.set_checked(false);
+                }
+            }
+        }
+        self.config.discord = on;
+        self.update_discord();
+        self.save_config();
+    }
+
+    fn update_discord(&self) {
+        if let Some(discord) = &self.discord {
+            discord.show(self.watching.as_ref().filter(|_| self.config.discord));
         }
     }
 
@@ -463,6 +522,7 @@ impl App {
         }
         self.resume_url = urls::resume_at(&url, self.video_time);
         self.webview = None;
+        self.set_watching(None);
         self.keep_paused = urls::is_video_page(&self.resume_url);
     }
 
@@ -566,8 +626,7 @@ impl App {
     }
 
     fn open_copied_link(&mut self) {
-        let text = arboard::Clipboard::new().and_then(|mut c| c.get_text());
-        if let Some(url) = text.ok().and_then(|t| urls::youtube_link(&t)) {
+        if let Some(url) = clipboard_text().and_then(|t| urls::youtube_link(&t)) {
             self.load(&url);
             self.show();
         }
@@ -649,26 +708,45 @@ fn data_dir() -> Res<PathBuf> {
         .join("YouTube"))
 }
 
+fn clipboard_text() -> Option<String> {
+    arboard::Clipboard::new()
+        .and_then(|mut c| c.get_text())
+        .ok()
+}
+
+fn fatal(text: &str) {
+    message(
+        &format!(
+            "{text}\n\nSe o WebView2 não estiver instalado, baixe em:\nhttps://developer.microsoft.com/microsoft-edge/webview2/"
+        ),
+        true,
+    );
+}
+
 #[cfg(windows)]
-fn fatal(message: &str) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+fn message(text: &str, error: bool) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        MB_ICONERROR, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND, MessageBoxW,
+    };
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let text = wide(&format!(
-        "{message}\n\nSe o WebView2 não estiver instalado, baixe em:\nhttps://developer.microsoft.com/microsoft-edge/webview2/"
-    ));
-    let title = wide("YouTube");
+    let (text, title) = (wide(text), wide("YouTube"));
+    let icon = if error {
+        MB_ICONERROR
+    } else {
+        MB_ICONINFORMATION
+    };
     // SAFETY: as duas strings terminam em zero e vivem até o fim da chamada.
     unsafe {
         MessageBoxW(
             std::ptr::null_mut(),
             text.as_ptr(),
             title.as_ptr(),
-            MB_OK | MB_ICONERROR,
+            MB_OK | MB_SETFOREGROUND | icon,
         )
     };
 }
 
 #[cfg(not(windows))]
-fn fatal(message: &str) {
-    eprintln!("YouTube: {message}");
+fn message(text: &str, _error: bool) {
+    eprintln!("YouTube: {text}");
 }
