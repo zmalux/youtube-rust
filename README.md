@@ -24,6 +24,7 @@ App de desktop do YouTube para Windows, com a casca escrita em Rust. Ele abre o 
 | --- | --- |
 | `src/main.rs` | Janela, WebView e eventos |
 | `src/urls.rs` | O que abre no app e o que vai para o navegador |
+| `src/titlebar.rs` | Barra de título na cor do YouTube, sem texto |
 | `src/tray.rs` | Ícone e menu da bandeja |
 | `src/instance.rs` | Instância única, por named pipe |
 | `src/config.rs` | Preferências em `%LOCALAPPDATA%\YouTube\config.json` |

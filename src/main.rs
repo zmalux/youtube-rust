@@ -2,6 +2,7 @@
 
 mod config;
 mod instance;
+mod titlebar;
 mod tray;
 mod urls;
 
@@ -86,6 +87,7 @@ fn run() -> Res<()> {
         &config,
         Icon::from_rgba(rgba.clone(), size.0, size.1)?,
     )?;
+    titlebar::apply(&window, true);
     let mut context = WebContext::new(Some(data.join("perfil")));
     let start = link.unwrap_or_else(home);
     let webview = create_webview(&event_loop, &window, &mut context, &start)
@@ -135,12 +137,24 @@ fn run() -> Res<()> {
 fn create_window(event_loop: &EventLoop<AppEvent>, config: &Config, icon: Icon) -> Res<Window> {
     let mut builder = WindowBuilder::new()
         .with_title("YouTube")
-        .with_window_icon(Some(icon))
         .with_background_color((15, 15, 15, 255))
         .with_min_inner_size(LogicalSize::new(320.0, 180.0))
         .with_inner_size(PhysicalSize::new(config.width, config.height))
         .with_always_on_top(config.always_on_top)
         .with_maximized(config.maximized);
+    // A página já mostra a logo: o ícone pequeno, da barra de título, fica
+    // transparente, e o grande continua na barra de tarefas.
+    #[cfg(windows)]
+    {
+        use tao::platform::windows::WindowBuilderExtWindows;
+        builder = builder
+            .with_taskbar_icon(Some(icon))
+            .with_window_icon(Some(Icon::from_rgba(vec![0; 16 * 16 * 4], 16, 16)?));
+    }
+    #[cfg(not(windows))]
+    {
+        builder = builder.with_window_icon(Some(icon));
+    }
     // Ignora a posição salva se o monitor dela não estiver mais conectado.
     if let Some((x, y)) = config.position {
         let visible = event_loop.available_monitors().any(|m| {
@@ -256,6 +270,8 @@ impl App {
                     self.playing = message == "playing:on";
                     self.update_memory();
                 }
+                "theme:dark" => titlebar::apply(&self.window, true),
+                "theme:light" => titlebar::apply(&self.window, false),
                 "key:fullscreen" => {
                     let on = self.window.fullscreen().is_none();
                     if !on {
@@ -281,12 +297,12 @@ impl App {
                 }
             }
             AppEvent::Title(title) => {
+                // A janela se chama sempre "YouTube"; o vídeo aparece só na dica da bandeja.
                 let title = if title.is_empty() {
                     "YouTube".to_owned()
                 } else {
                     title
                 };
-                self.window.set_title(&title);
                 if let Some(tray) = &self.tray {
                     // O Windows aceita no máximo 127 caracteres na dica.
                     let tip: String = title.chars().take(60).collect();

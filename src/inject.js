@@ -53,6 +53,16 @@
   for (const e of ["play", "pause", "ended", "emptied"])
     document.addEventListener(e, report, true);
 
+  // O YouTube marca o tema escuro com <html dark>; a barra da janela acompanha.
+  const theme = () =>
+    send(document.documentElement.hasAttribute("dark") ? "theme:dark" : "theme:light");
+  if (location.hostname === "www.youtube.com")
+    document.addEventListener("DOMContentLoaded", () => {
+      theme();
+      new MutationObserver(theme).observe(document.documentElement,
+        { attributes: true, attributeFilter: ["dark"] });
+    });
+
   window.addEventListener("keydown", (e) => {
     if (!e.isTrusted) return;
     let m;
