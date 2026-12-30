@@ -13,7 +13,7 @@
       width: 100vw !important; height: 100vh !important; z-index: 2147483000 !important;
       border-radius: 0 !important; background: #000 !important; }
     html.tr-mini #movie_player video { left: 0 !important; top: 0 !important;
-      width: 100% !important; height: 100% !important; object-fit: contain !important; }`;
+      width: 100vw !important; height: 100vh !important; object-fit: contain !important; }`;
 
   const video = () =>
     document.querySelector("#movie_player video") || document.querySelector("video");
