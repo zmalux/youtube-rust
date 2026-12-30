@@ -1,15 +1,22 @@
-# YouTube
+# YouTube para Windows, em Rust
 
-App de desktop do YouTube para Windows, com a casca escrita em Rust. Ele abre o YouTube oficial em uma janela própria, usando o WebView2 que já vem no Windows, então login, inscrições, histórico, comentários e Premium funcionam como no site.
+> **Projeto pessoal e não oficial.** Não é feito, apoiado nem revisado pelo YouTube ou pelo Google. O nome e a logo do YouTube são marcas do Google.
+
+O YouTube em um app de verdade no PC: janela própria, bandeja e mini-player. A casca é escrita em Rust e abre o site oficial do YouTube pelo WebView2, que já vem no Windows.
+
+![Janela do app no tema escuro](docs/janela.png)
 
 ## O que o app faz
 
+- Tema escuro por padrão, com a barra da janela na mesma cor.
 - Guarda o login e lembra tamanho e posição da janela.
 - Mini-player sempre no topo, no canto da tela.
 - Ao fechar, continua na bandeja, com o áudio tocando. O menu tem reproduzir/pausar, próximo vídeo e sair.
 - Quando está escondido ou minimizado e nada toca, pede ao WebView2 para reduzir a memória.
 - Uma janela só: `youtube.exe https://youtu.be/...` abre o vídeo no app que já está aberto.
 - Links para outros sites abrem no seu navegador.
+
+![Mini-player](docs/mini-player.png)
 
 | Atalho | Ação |
 | --- | --- |
@@ -42,8 +49,11 @@ Testes: `cargo test`.
 
 ## Limites
 
+- Não bloqueia anúncios nem baixa vídeos.
 - O executável não tem assinatura digital, então o SmartScreen pode avisar na primeira execução.
 - O mini-player depende do HTML do YouTube e pode precisar de ajuste se o site mudar.
 - Notificações push do YouTube não são suportadas.
 
-Projeto pessoal e não oficial. O nome e a logo do YouTube são marcas do Google.
+## Licença
+
+O código está sob a [licença MIT](LICENSE). Ela não cobre o nome nem a logo do YouTube.
